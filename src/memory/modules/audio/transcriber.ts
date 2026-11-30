@@ -163,13 +163,32 @@ async function transcribeLocal(
   audioPath: string,
   config: WhisperConfig,
 ): Promise<TranscriptResult> {
+  // The caller's path never reaches nodejs-whisper, which builds shell commands from the
+  // file path (GHSA-2f48-3555-fpx6): the audio is copied into a private temp dir under a
+  // fixed, harmless name, and the dir is removed afterwards.
+  const ext = /^\.[a-z0-9]{1,5}$/.exec(path.extname(audioPath).toLowerCase())?.[0] ?? '.wav';
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'engram-whisper-'));
+  try {
+    const whisperPath = path.join(workDir, `audio${ext}`);
+    fs.copyFileSync(audioPath, whisperPath);
+    return await transcribeLocalFile(whisperPath, audioPath, config);
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+async function transcribeLocalFile(
+  whisperPath: string,
+  audioPath: string,
+  config: WhisperConfig,
+): Promise<TranscriptResult> {
   const { nodewhisper } = (await import('nodejs-whisper')) as typeof import('nodejs-whisper');
 
   const startMs = Date.now();
   log.info(`Transcribing ${audioPath} with local whisper model=${config.model}`);
 
-  // nodewhisper will write <audioPath>.json alongside the audio file
-  const jsonOutputPath = `${audioPath}.json`;
+  // nodewhisper will write <whisperPath>.json alongside the audio file
+  const jsonOutputPath = `${whisperPath}.json`;
   // Remove stale JSON if present
   if (fs.existsSync(jsonOutputPath)) fs.unlinkSync(jsonOutputPath);
 
@@ -178,7 +197,7 @@ async function transcribeLocal(
   // nodejs-whisper only calls those 5 in practice.
   const whisperLogger = { ...log, log: log.info } as unknown as Console;
 
-  const rawResult = (await nodewhisper(audioPath, {
+  const rawResult = (await nodewhisper(whisperPath, {
     modelName: config.model,
     autoDownloadModelName: config.model,
     removeWavFileAfterTranscription: false,
