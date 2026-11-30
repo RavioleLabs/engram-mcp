@@ -84,6 +84,10 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
+    # Published with whatever binaries were built: GitHub often cannot find a macOS arm64 runner
+    # ("not acquired by Runner... capacity constraints"). Re-running the failed build later adds the
+    # missing binary to the same release.
+    if: always() && needs.build.result != 'skipped'
     runs-on: ubuntu-22.04
 
     steps:
@@ -194,10 +198,11 @@ jobs:
   # ── Update Homebrew formula SHA (auto PR) ─────────────────────────────────────
   homebrew-pr:
     name: Trigger Homebrew formula update
-    needs: release
+    needs: [build, release]
     runs-on: ubuntu-22.04
-    # Only run on final releases (not pre-release tags like v1.0.0-beta.1)
-    if: "!contains(github.ref_name, '-')"
+    # Only on final releases (not pre-release tags like v1.0.0-beta.1), and only when every binary
+    # exists: the formula must never point at a missing macOS file.
+    if: always() && needs.build.result == 'success' && needs.release.result == 'success' && !contains(github.ref_name, '-')
 
     steps:
       - name: Dispatch formula-update workflow
