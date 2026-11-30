@@ -2,23 +2,23 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: '/'
+    # Monthly and grouped: one pull request per kind of update instead of one per package (30/11/2026).
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: '06:00'
       timezone: Europe/Paris
-    open-pull-requests-limit: 5
-    # Group dev-deps to reduce PR noise; runtime deps stay individual so each
-    # bump is easy to evaluate against the security audit / changelog.
+    open-pull-requests-limit: 3
     groups:
-      dev-deps:
-        dependency-type: development
+      # Every security fix in a single pull request.
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+      # Minor and patch updates, runtime and dev together.
+      deps:
+        applies-to: version-updates
+        patterns: ['*']
         update-types: [minor, patch]
-      types:
-        patterns: ['@types/*']
-        update-types: [minor, patch]
-    # Allow only patch + minor by default — major bumps need human review
-    # because runtime deps are pinned exact and any major may touch ABI
+    # Major bumps need human review: runtime deps are pinned exact and a major may touch ABI
     # (better-sqlite3, lancedb) or remove APIs we rely on.
     ignore:
       - dependency-name: '*'
@@ -32,10 +32,13 @@ updates:
   - package-ecosystem: github-actions
     directory: '/'
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: '06:00'
       timezone: Europe/Paris
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ['*']
     commit-message:
       prefix: 'chore(ci)'
     labels:
