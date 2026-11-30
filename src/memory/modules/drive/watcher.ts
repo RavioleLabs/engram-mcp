@@ -1,4 +1,4 @@
-import cron, { type ScheduledTask } from 'node-cron';
+import { everyMinutes, type IntervalTask } from '../../../core/interval-task.js';
 import { createLogger } from '../../../logger.js';
 import { sourceRegistry } from '../../core/source-registry.js';
 import type { MemoryStore } from '../../core/store.js';
@@ -8,12 +8,12 @@ import { buildDriveItem } from './ingest.js';
 
 const log = createLogger('drive:watcher');
 
-let task: ScheduledTask | null = null;
+let task: IntervalTask | null = null;
 
 export function startDriveWatcher(store: MemoryStore, config: EngramConfig): void {
   const embeddingModel = `${config.embeddings.provider}/${config.embeddings.model}`;
 
-  task = cron.schedule('*/15 * * * *', async () => {
+  task = everyMinutes(15, async () => {
     const sources = sourceRegistry.listEnabled('drive');
     for (const s of sources) {
       try {

@@ -4,7 +4,7 @@
  * Cloud transit poller — fetches encrypted blobs from Plan J transit inbox,
  * decrypts with user master key, dispatches to the right ingest path.
  *
- * Runs as a node-cron job (default: every 5 minutes).
+ * Runs as an interval job (every 5 minutes).
  * Only starts if config.engramAccount is set (user has paired).
  *
  * Dispatch table:
@@ -14,7 +14,7 @@
  *
  * State: last_ts persisted in module_state(module_id='cloud_transit', key='last_ts').
  */
-import cron from 'node-cron';
+import { everyMinutes } from '../core/interval-task.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -333,11 +333,11 @@ export async function pollOnce(
 
 /**
  * Start the transit poller cron job.
- * Returns a stop function to cancel the cron.
+ * Returns a stop function to cancel the job.
  * Safe to call multiple times — only starts if engramAccount is configured.
  */
 export function startTransitPoller(opts: TransitPollerOptions): { stop: () => void } {
-  const task = cron.schedule('*/5 * * * *', async () => {
+  const task = everyMinutes(5, async () => {
     log.debug('Transit poll tick');
     try {
       await pollOnce(opts);
@@ -346,6 +346,7 @@ export function startTransitPoller(opts: TransitPollerOptions): { stop: () => vo
     }
   });
 
+  task.start();
   log.info('Transit poller started (every 5 minutes)');
 
   return {
